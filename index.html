@@ -1,0 +1,172 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Episode Map: turn one podcast episode into clips, with Claude</title><style>
+:root{--bg:#f6f4ef;--card:#fffdf8;--ink:#1c1b19;--mute:#6b665d;--line:#e3ded3;--acc:#b4532a;--code:#efe9dc}
+@media (prefers-color-scheme:dark){:root{--bg:#161513;--card:#1e1c19;--ink:#ece8df;--mute:#a39d90;--line:#33302a;--acc:#e08a5b;--code:#2a2722}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Times New Roman',serif}
+main{max-width:720px;margin:0 auto;padding:40px 16px 80px}
+h1{font:700 34px/1.15 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+h2{font:700 21px/1.25 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;margin:44px 0 12px;padding-top:22px;border-top:2px solid var(--ink)}
+h3{font:600 16px/1.3 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--acc);margin:28px 0 8px}
+p{margin:0 0 14px}h1+p{color:var(--mute);font-size:18px}
+ul,ol{margin:0 0 14px;padding-left:22px}li{margin:0 0 9px}li ul{margin-top:8px}
+strong{font-weight:700}code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--code);padding:2px 6px;border-radius:4px}
+a{color:var(--acc)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 6px}
+button,a.btn{font:600 15px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;cursor:pointer;text-decoration:none}
+a.btn{background:transparent;color:var(--ink)}
+.hint{font:14px/1.4 -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:var(--mute);margin:0 0 6px}
+blockquote{margin:0 0 10px;padding:14px 16px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:6px}
+blockquote p{margin:0}
+button.sm{font-size:13px;padding:6px 12px;margin:0 0 16px;background:transparent;color:var(--ink)}
+code{overflow-wrap:anywhere}hr{display:none}.hint{margin-bottom:22px}</style></head><body><main><h1>The Episode Map: turn one podcast episode into clips, with Claude</h1>
+<div class="bar"><a class="btn" id="dl" href="EPISODE_MAP_WORKFLOW.md" download="EPISODE_MAP_WORKFLOW.md" style="background:var(--ink);color:var(--bg)">Download the file</a><button id="cp" style="background:transparent;color:var(--ink)">Copy the whole text</button></div><p class="hint">Put the file in a folder with your episode, open Claude Code in that folder, and say: Follow EPISODE_MAP_WORKFLOW.md on my episode.</p>
+<p>This file is a set of instructions for Claude Code. You don't need to read it all. Put it in a folder with your
+episode, open Claude Code in that folder, and say:</p>
+<blockquote>
+<p>Follow EPISODE_MAP_WORKFLOW.md on my episode.</p>
+</blockquote>
+<p>Claude does the rest: it transcribes the episode, maps it, builds the clips, cuts and renders them, checks them,
+and brings you a folder of finished clips to watch. You pick and post.</p>
+<p><strong>What you need</strong></p>
+<ul>
+<li>Claude Code (it runs on your computer and runs every step below).</li>
+<li>The episode as a video or audio file, yours or one you downloaded and have the right to use.</li>
+<li>ffmpeg (free). Claude can check for it and walk you through installing it.</li>
+<li>A transcriber that gives every word its own start and end time. WhisperX (free, open source) does this; Claude can
+install it. A graphics card makes it much faster, but it also runs on an ordinary computer.</li>
+</ul>
+<p><strong>What this covers, and what it doesn't</strong>
+It takes you from the raw episode to finished, cut clips. It does not add captions, music or b-roll; add those in
+your usual app if you want them.</p>
+<hr />
+<h2>Instructions for Claude</h2>
+<p>You are running the Episode Map workflow for the user. Work in the folder this file is in. Keep every file you make
+inside a subfolder named <code>map/</code> (notes, lists, tables) and <code>clips/</code> (finished videos). Do every step yourself unless
+a step says to ask. Ask the user only where this file says to, and ask everything you need in one message.</p>
+<h3>Step 0. Get set up</h3>
+<ol>
+<li>Find the episode file in this folder. If there is more than one video or audio file, ask which.</li>
+<li>Check that <code>ffmpeg</code> and <code>ffprobe</code> run. If not, tell the user how to install them for their system and wait.</li>
+<li>Check for a transcriber that gives word-level times. Prefer WhisperX (<code>pip install whisperx</code>). If it is missing,
+say what you will install and install it on the user's OK.</li>
+<li>Ask the user, in one message:
+<ul>
+<li>who is speaking (names or roles, e.g. host and guest), and whether each person has their own audio track;</li>
+<li>how long the clips should be (if they don't care, aim for 30 to 90 seconds);</li>
+<li>the shape: vertical 9:16, or the episode's own shape;</li>
+<li>how many clips they want to see (if they don't care, bring the best 5 to 10).</li>
+</ul>
+</li>
+</ol>
+<h3>Step 1. Words with their times</h3>
+<ol>
+<li>Extract the audio: <code>ffmpeg -i &lt;episode&gt; -vn -ac 1 -ar 16000 map/audio.wav</code>
+(if each speaker has their own track, also extract each track separately).</li>
+<li>Transcribe with word timestamps, e.g. <code>whisperx map/audio.wav --model large-v3 --output_dir map --output_format json</code>
+(on a computer with no graphics card add <code>--compute_type int8</code>). If a very long file fails, split it at a silence,
+transcribe each part, and join them back on the episode's own clock.</li>
+<li><strong>Who said each word.</strong> If each person has their own track, give each word to the speaker whose track is loudest
+during that word. Otherwise use speaker separation if it is available (WhisperX <code>--diarize</code>, which needs a free
+Hugging Face token the user must supply), or work it out from the content. A sentence keeps one speaker unless the
+evidence clearly says otherwise. Where you can't tell, mark the word's speaker as unknown; never guess.</li>
+<li>Write <code>map/transcript.md</code>: one sentence per line, <code>[start-end] SPEAKER: text</code>, times in seconds.</li>
+</ol>
+<h3>Step 2. Where each sentence can be cut</h3>
+<p>Make <code>map/cut_table.md</code>: for every sentence, a clean start time (just before its first word, in a gap, never
+clipping a sound) and a clean end time (just after its last word, before the next sound), and whether the voice falls
+at the end. A sentence that ends on a rising or trailing voice sounds unfinished; mark it.</p>
+<h3>Step 3. Step one of the map: the loops</h3>
+<p>A <strong>loop</strong> is anything that makes a listener wait until it pays off. It can be:</p>
+<ul>
+<li>a question,</li>
+<li>a claim that needs backing up,</li>
+<li>a promise (&quot;I'll tell you how in a second&quot;),</li>
+<li>a stake (something to win or lose),</li>
+<li>a disagreement,</li>
+<li>a problem that begs for a fix.</li>
+</ul>
+<p>The <strong>payoff</strong> is the line that answers, proves, delivers, settles or resolves it, wherever in the episode it is,
+even twenty minutes later. A question answered within a sentence or two is not worth listing as a loop.</p>
+<p>Make <code>map/loops.md</code>: one row per loop, with:</p>
+<ul>
+<li>an id (L1, L2, ...);</li>
+<li>the kind (from the list above);</li>
+<li>who opens it, the exact words that open it, and their time;</li>
+<li>who pays it off, the exact words of the payoff, and their time (or &quot;never paid off&quot;);</li>
+<li>one line on why a listener would wait for it.</li>
+</ul>
+<p>Check every quote against <code>map/transcript.md</code> word for word, and fix any that don't match.
+Recommended for long episodes: run this step twice, as two fresh subagents that don't see each other's lists, then
+merge them, giving one written reason for each merge. Two separate readers find loops that one misses.</p>
+<h3>Step 4. Step two of the map: the thread</h3>
+<p>The <strong>thread</strong> is what keeps a clip built from all over the episode easy to follow.</p>
+<p>Make <code>map/topics.md</code>: every topic the episode covers, and under each one, every answer, story and aside on it, with
+its times and speaker. For each piece, note <strong>what has to be heard before it makes sense</strong> (who &quot;she&quot; is, what
+&quot;that&quot; refers to, a setup it pays off, an earlier answer it builds on). A piece that needs nothing first is marked
+&quot;stands alone&quot;.</p>
+<h3>Step 5. Step three of the map: the chain</h3>
+<p>The <strong>chain</strong> is a second loop that opens before the first one pays off, so the viewer always has something they're
+waiting for. Think monkey bars: never let go of one bar before grabbing the next.</p>
+<p>Build the best clips you can find, each in this order:</p>
+<ol>
+<li>open loop one,</li>
+<li>open loop two (from anywhere in the episode),</li>
+<li>pay off loop one,</li>
+<li>pay off loop two.</li>
+</ol>
+<p>A longer clip may chain further (open loop three before paying off loop two). Prefer loops whose payoff is strong
+and surprising. Pieces may come from anywhere in the episode and in any order, but every clip must pass all of these
+rules:</p>
+<ul>
+<li><strong>Every piece starts and ends where <code>map/cut_table.md</code> says it can</strong>, and the clip ends on a full sentence with a
+falling voice.</li>
+<li><strong>Every reference points inside the clip.</strong> Every &quot;he&quot;, &quot;she&quot;, &quot;they&quot;, &quot;that&quot;, &quot;this&quot;, &quot;as you said&quot;, &quot;like I
+mentioned&quot; points at something the viewer has already heard in this clip. If not, add the piece that sets it up
+(from <code>map/topics.md</code>), or choose another piece.</li>
+<li><strong>Every payoff has its setup.</strong> An answer never plays without its question, and a punchline never plays without
+its setup.</li>
+<li><strong>Every join sounds like the speaker's next line</strong> on the same line of thought.</li>
+<li><strong>Nobody's meaning changes.</strong> Read the lines just before and after every piece. Never cut a speaker off mid-point,
+and never join pieces so that someone seems to say something they didn't mean.</li>
+<li><strong>It opens strong.</strong> The first line opens a loop at once; no warm-up.</li>
+<li><strong>It fits the length</strong> the user asked for.</li>
+</ul>
+<p>For each clip, write a plan in <code>map/clips.md</code>:</p>
+<ul>
+<li>a working title;</li>
+<li>the loops it opens and pays off;</li>
+<li>each piece in play order, with its source times, speaker and exact words;</li>
+<li>why a viewer stays to the end;</li>
+<li>strong lines you left out near its pieces, each with why.</li>
+</ul>
+<p><strong>Check every plan before cutting anything:</strong></p>
+<ol>
+<li>Run the rules above as a checklist on every clip and fix any that fail.</li>
+<li>For each clip, start a fresh subagent and give it only the words the clip would play, in order, with the speaker
+labels. Ask it: is anything confusing? Who or what is unclear? Where would you stop watching, and why? Fix what it
+finds, then check again.</li>
+<li>Keep the best clips (the number the user asked for), ranked.</li>
+</ol>
+<h3>Step 6. Cut and render</h3>
+<p>For each kept clip, make <code>clips/NN_&lt;short-title&gt;.mp4</code>:</p>
+<ul>
+<li>Cut each piece from the episode at its cut-table times, re-encoding so that cuts land exactly where planned.</li>
+<li>Join the pieces with a very short audio crossfade (about 20 to 40 ms) at each join, so there are no clicks.</li>
+<li>If the user asked for 9:16, crop each piece to 9:16 framed on whoever is speaking in that piece.</li>
+<li>Even out the loudness to about -14 LUFS (<code>loudnorm=I=-14:TP=-1:LRA=11</code>).</li>
+<li>Export H.264 video and AAC audio, at the episode's own frame rate.</li>
+</ul>
+<h3>Step 7. Check every render</h3>
+<p>For each finished clip:</p>
+<ol>
+<li>Transcribe it again and compare its words to the plan. Every planned word must be there, with no extra words and
+no cut-off syllables at the joins.</li>
+<li>Check that it starts and ends cleanly, and that its length matches the plan.</li>
+<li>For 9:16, take a few frames from each piece and look at them: the speaker must be in frame.
+Fix and re-render anything that fails.</li>
+</ol>
+<h3>Step 8. Bring the user the clips</h3>
+<p>Write <code>clips/README.md</code>: one line per clip, in ranked order, with its title, length, the loops it opens and pays off,
+and the source times it uses. Then tell the user the clips are ready to watch in <code>clips/</code>. They watch, pick and post.
+If they want a change (&quot;start on the second question&quot;, &quot;cut the aside&quot;), change the plan, then re-run steps 6 and 7
+for that clip.</p>
+</main><script>const T="# The Episode Map: turn one podcast episode into clips, with Claude\n\nThis file is a set of instructions for Claude Code. You don't need to read it all. Put it in a folder with your\nepisode, open Claude Code in that folder, and say:\n\n> Follow EPISODE_MAP_WORKFLOW.md on my episode.\n\nClaude does the rest: it transcribes the episode, maps it, builds the clips, cuts and renders them, checks them,\nand brings you a folder of finished clips to watch. You pick and post.\n\n**What you need**\n- Claude Code (it runs on your computer and runs every step below).\n- The episode as a video or audio file, yours or one you downloaded and have the right to use.\n- ffmpeg (free). Claude can check for it and walk you through installing it.\n- A transcriber that gives every word its own start and end time. WhisperX (free, open source) does this; Claude can\n  install it. A graphics card makes it much faster, but it also runs on an ordinary computer.\n\n**What this covers, and what it doesn't**\nIt takes you from the raw episode to finished, cut clips. It does not add captions, music or b-roll; add those in\nyour usual app if you want them.\n\n---\n\n## Instructions for Claude\n\nYou are running the Episode Map workflow for the user. Work in the folder this file is in. Keep every file you make\ninside a subfolder named `map/` (notes, lists, tables) and `clips/` (finished videos). Do every step yourself unless\na step says to ask. Ask the user only where this file says to, and ask everything you need in one message.\n\n### Step 0. Get set up\n1. Find the episode file in this folder. If there is more than one video or audio file, ask which.\n2. Check that `ffmpeg` and `ffprobe` run. If not, tell the user how to install them for their system and wait.\n3. Check for a transcriber that gives word-level times. Prefer WhisperX (`pip install whisperx`). If it is missing,\n   say what you will install and install it on the user's OK.\n4. Ask the user, in one message:\n   - who is speaking (names or roles, e.g. host and guest), and whether each person has their own audio track;\n   - how long the clips should be (if they don't care, aim for 30 to 90 seconds);\n   - the shape: vertical 9:16, or the episode's own shape;\n   - how many clips they want to see (if they don't care, bring the best 5 to 10).\n\n### Step 1. Words with their times\n1. Extract the audio: `ffmpeg -i \u003cepisode> -vn -ac 1 -ar 16000 map/audio.wav`\n   (if each speaker has their own track, also extract each track separately).\n2. Transcribe with word timestamps, e.g. `whisperx map/audio.wav --model large-v3 --output_dir map --output_format json`\n   (on a computer with no graphics card add `--compute_type int8`). If a very long file fails, split it at a silence,\n   transcribe each part, and join them back on the episode's own clock.\n3. **Who said each word.** If each person has their own track, give each word to the speaker whose track is loudest\n   during that word. Otherwise use speaker separation if it is available (WhisperX `--diarize`, which needs a free\n   Hugging Face token the user must supply), or work it out from the content. A sentence keeps one speaker unless the\n   evidence clearly says otherwise. Where you can't tell, mark the word's speaker as unknown; never guess.\n4. Write `map/transcript.md`: one sentence per line, `[start-end] SPEAKER: text`, times in seconds.\n\n### Step 2. Where each sentence can be cut\nMake `map/cut_table.md`: for every sentence, a clean start time (just before its first word, in a gap, never\nclipping a sound) and a clean end time (just after its last word, before the next sound), and whether the voice falls\nat the end. A sentence that ends on a rising or trailing voice sounds unfinished; mark it.\n\n### Step 3. Step one of the map: the loops\nA **loop** is anything that makes a listener wait until it pays off. It can be:\n- a question,\n- a claim that needs backing up,\n- a promise (\"I'll tell you how in a second\"),\n- a stake (something to win or lose),\n- a disagreement,\n- a problem that begs for a fix.\n\nThe **payoff** is the line that answers, proves, delivers, settles or resolves it, wherever in the episode it is,\neven twenty minutes later. A question answered within a sentence or two is not worth listing as a loop.\n\nMake `map/loops.md`: one row per loop, with:\n- an id (L1, L2, ...);\n- the kind (from the list above);\n- who opens it, the exact words that open it, and their time;\n- who pays it off, the exact words of the payoff, and their time (or \"never paid off\");\n- one line on why a listener would wait for it.\n\nCheck every quote against `map/transcript.md` word for word, and fix any that don't match.\nRecommended for long episodes: run this step twice, as two fresh subagents that don't see each other's lists, then\nmerge them, giving one written reason for each merge. Two separate readers find loops that one misses.\n\n### Step 4. Step two of the map: the thread\nThe **thread** is what keeps a clip built from all over the episode easy to follow.\n\nMake `map/topics.md`: every topic the episode covers, and under each one, every answer, story and aside on it, with\nits times and speaker. For each piece, note **what has to be heard before it makes sense** (who \"she\" is, what\n\"that\" refers to, a setup it pays off, an earlier answer it builds on). A piece that needs nothing first is marked\n\"stands alone\".\n\n### Step 5. Step three of the map: the chain\nThe **chain** is a second loop that opens before the first one pays off, so the viewer always has something they're\nwaiting for. Think monkey bars: never let go of one bar before grabbing the next.\n\nBuild the best clips you can find, each in this order:\n1. open loop one,\n2. open loop two (from anywhere in the episode),\n3. pay off loop one,\n4. pay off loop two.\n\nA longer clip may chain further (open loop three before paying off loop two). Prefer loops whose payoff is strong\nand surprising. Pieces may come from anywhere in the episode and in any order, but every clip must pass all of these\nrules:\n- **Every piece starts and ends where `map/cut_table.md` says it can**, and the clip ends on a full sentence with a\n  falling voice.\n- **Every reference points inside the clip.** Every \"he\", \"she\", \"they\", \"that\", \"this\", \"as you said\", \"like I\n  mentioned\" points at something the viewer has already heard in this clip. If not, add the piece that sets it up\n  (from `map/topics.md`), or choose another piece.\n- **Every payoff has its setup.** An answer never plays without its question, and a punchline never plays without\n  its setup.\n- **Every join sounds like the speaker's next line** on the same line of thought.\n- **Nobody's meaning changes.** Read the lines just before and after every piece. Never cut a speaker off mid-point,\n  and never join pieces so that someone seems to say something they didn't mean.\n- **It opens strong.** The first line opens a loop at once; no warm-up.\n- **It fits the length** the user asked for.\n\nFor each clip, write a plan in `map/clips.md`:\n- a working title;\n- the loops it opens and pays off;\n- each piece in play order, with its source times, speaker and exact words;\n- why a viewer stays to the end;\n- strong lines you left out near its pieces, each with why.\n\n**Check every plan before cutting anything:**\n1. Run the rules above as a checklist on every clip and fix any that fail.\n2. For each clip, start a fresh subagent and give it only the words the clip would play, in order, with the speaker\n   labels. Ask it: is anything confusing? Who or what is unclear? Where would you stop watching, and why? Fix what it\n   finds, then check again.\n3. Keep the best clips (the number the user asked for), ranked.\n\n### Step 6. Cut and render\nFor each kept clip, make `clips/NN_\u003cshort-title>.mp4`:\n- Cut each piece from the episode at its cut-table times, re-encoding so that cuts land exactly where planned.\n- Join the pieces with a very short audio crossfade (about 20 to 40 ms) at each join, so there are no clicks.\n- If the user asked for 9:16, crop each piece to 9:16 framed on whoever is speaking in that piece.\n- Even out the loudness to about -14 LUFS (`loudnorm=I=-14:TP=-1:LRA=11`).\n- Export H.264 video and AAC audio, at the episode's own frame rate.\n\n### Step 7. Check every render\nFor each finished clip:\n1. Transcribe it again and compare its words to the plan. Every planned word must be there, with no extra words and\n   no cut-off syllables at the joins.\n2. Check that it starts and ends cleanly, and that its length matches the plan.\n3. For 9:16, take a few frames from each piece and look at them: the speaker must be in frame.\nFix and re-render anything that fails.\n\n### Step 8. Bring the user the clips\nWrite `clips/README.md`: one line per clip, in ranked order, with its title, length, the loops it opens and pays off,\nand the source times it uses. Then tell the user the clips are ready to watch in `clips/`. They watch, pick and post.\nIf they want a change (\"start on the second question\", \"cut the aside\"), change the plan, then re-run steps 6 and 7\nfor that clip.\n";function cp(t){try{const a=document.createElement("textarea");a.value=t;a.setAttribute("readonly","");a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();a.setSelectionRange(0,t.length);const ok=document.execCommand("copy");a.remove();return ok}catch(_){return false}}async function go(e,t){const b=e.currentTarget,o=b.dataset.o||(b.dataset.o=b.textContent);let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(_){ok=cp(t)}b.textContent=ok?"Copied":"Could not copy";setTimeout(()=>b.textContent=o,1800)}document.getElementById("cp").onclick=e=>go(e,T);</script></body></html>
